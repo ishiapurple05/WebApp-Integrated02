@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>웹 앱 모음 · 지도 · 날씨 · 경복궁</title>
+<meta name="description" content="서울 길찾기 지도, 지역별 날씨, 경복궁 문화유산 탐방 앱을 한 화면에서 열어 볼 수 있는 시작 페이지">
+<style>
+  /* ===== 색상 변수 (라이트 기본, 시스템 다크 모드 자동 대응) ===== */
+  :root {
+    --bg: #eef3f9;
+    --card: #ffffff;
+    --text: #1b2430;
+    --muted: #5d6b7c;
+    --border: #d9e1ec;
+    --tag: #eaf1fd;
+    --tag-text: #1f56c4;
+    --shadow: 0 6px 22px rgba(30, 50, 90, .10);
+    --c-map: #1f6bf0;
+    --c-weather: #f08a1f;
+    --c-palace: #b5453a;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10161f; --card: #1a222e; --text: #eaf0f8; --muted: #9aa8ba;
+      --border: #2c3849; --tag: #23304a; --tag-text: #9bbcff;
+      --shadow: 0 6px 22px rgba(0, 0, 0, .35);
+      --c-map: #6b9bff; --c-weather: #ffae57; --c-palace: #ff8b7e;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    line-height: 1.55;
+    padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+  }
+
+  /* ===== 전체 레이아웃: 한 화면 중앙 정렬 ===== */
+  .wrap {
+    min-height: 100%;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 40px 20px 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  header { text-align: center; margin-bottom: 30px; }
+  header h1 { margin: 0; font-size: clamp(1.6rem, 4.5vw, 2.2rem); letter-spacing: -.02em; }
+  header p { margin: 8px 0 0; color: var(--muted); }
+
+  /* ===== 카드 3개: 넓은 화면은 가로 3열, 좁은 화면은 세로로 쌓임 ===== */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 18px;
+  }
+  .card {
+    position: relative;               /* 카드 전체를 덮는 링크의 기준 */
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-top: 5px solid var(--accent);
+    border-radius: 18px;
+    padding: 24px 22px 20px;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .card:hover, .card:focus-within { transform: translateY(-4px); }
+  .card.map { --accent: var(--c-map); }
+  .card.weather { --accent: var(--c-weather); }
+  .card.palace { --accent: var(--c-palace); }
+
+  .icon {
+    width: 56px; height: 56px;
+    border-radius: 16px;
+    display: grid; place-items: center;
+    font-size: 1.9rem;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  .card h2 { margin: 4px 0 0; font-size: 1.2rem; }
+  .card h2 a { color: inherit; text-decoration: none; }
+  /* 제목 링크를 카드 전체로 확장: 카드 어디를 눌러도 이동 */
+  .card h2 a::after { content: ""; position: absolute; inset: 0; border-radius: 18px; }
+  .card h2 a:focus-visible { outline: none; }
+  .card:has(h2 a:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .desc { margin: 0; color: var(--muted); font-size: .93rem; flex: 1; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 4px 0 0; list-style: none; }
+  .tags li { background: var(--tag); color: var(--tag-text); font-size: .76rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+  .note { margin: 0; font-size: .8rem; color: var(--muted); }
+
+  .actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .open { font-weight: 700; color: var(--accent); font-size: .95rem; }
+  .newtab {
+    position: relative; z-index: 1;   /* 카드 전체 링크 위에 올려서 따로 클릭 가능 */
+    font-size: .8rem; color: var(--muted); text-decoration: none;
+    padding: 6px 10px; border: 1px solid var(--border); border-radius: 999px;
+  }
+  .newtab:hover, .newtab:focus-visible { color: var(--text); border-color: var(--muted); }
+
+  /* 파일이 없을 때만 보이는 경고 (GitHub Pages에서 파일명·대소문자 실수 확인용) */
+  .missing { margin: 0; padding: 8px 10px; border-radius: 10px; background: #fde7e5; color: #7a1410; border: 1px solid #e57b73; font-size: .8rem; font-weight: 600; }
+
+  footer { margin-top: 26px; text-align: center; font-size: .8rem; color: var(--muted); }
+
+  @media (prefers-reduced-motion: reduce) { .card { transition: none; } .card:hover { transform: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>웹 앱 모음</h1>
+    <p>보고 싶은 앱을 눌러 보세요. 카드를 누르면 바로 이동합니다.</p>
+  </header>
+
+  <main class="grid">
+
+    <!-- 1. 서울 길찾기 지도 -->
+    <article class="card map">
+      <div class="icon" aria-hidden="true">🗺️</div>
+      <h2><a href="./Seoul_GoogleMaps_GPS_Navigation.html/Seoul_GoogleMaps_GPS_Navigation.html">서울 길찾기 지도</a></h2>
+      <p class="desc">Google 지도 위에서 장소를 검색하고 대중교통·자동차·도보·자전거 경로를 찾습니다. 현재 위치(GPS)를 출발지로 쓸 수 있습니다.</p>
+      <ul class="tags"><li>Google Maps</li><li>길찾기</li><li>GPS</li></ul>
+      <p class="note">앱 안의 지도를 쓰려면 Google Maps API 키 입력이 필요합니다. 키 없이도 ‘Google 지도 열기’는 사용할 수 있습니다.</p>
+      <p class="missing" data-check="./Seoul_GoogleMaps_GPS_Navigation.html/Seoul_GoogleMaps_GPS_Navigation.html" hidden>파일을 찾을 수 없습니다. 폴더·파일 이름과 대소문자를 확인하세요.</p>
+      <div class="actions">
+        <span class="open">열기 →</span>
+        <a class="newtab" href="./Seoul_GoogleMaps_GPS_Navigation.html/Seoul_GoogleMaps_GPS_Navigation.html" target="_blank" rel="noopener">새 탭</a>
+      </div>
+    </article>
+
+    <!-- 2. 지역별 날씨 -->
+    <article class="card weather">
+      <div class="icon" aria-hidden="true">🌤️</div>
+      <h2><a href="./weather_step06/weather-app-integrated.html">지역별 날씨</a></h2>
+      <p class="desc">서울·부산·제주·대전과 전 세계 도시의 현재 날씨, 24시간 기온 그래프, 7일 예보를 확인합니다.</p>
+      <ul class="tags"><li>Open-Meteo</li><li>도시 검색</li><li>즐겨찾기</li></ul>
+      <p class="note">처음에는 모의 데이터로 시작합니다. ‘Open-Meteo API’ 버튼을 누르면 실제 날씨를 불러옵니다.</p>
+      <p class="missing" data-check="./weather_step06/weather-app-integrated.html" hidden>파일을 찾을 수 없습니다. 폴더·파일 이름과 대소문자를 확인하세요.</p>
+      <div class="actions">
+        <span class="open">열기 →</span>
+        <a class="newtab" href="./weather_step06/weather-app-integrated.html" target="_blank" rel="noopener">새 탭</a>
+      </div>
+    </article>
+
+    <!-- 3. 경복궁 문화유산 탐방 -->
+    <article class="card palace">
+      <div class="icon" aria-hidden="true">🏯</div>
+      <h2><a href="./경복궁앱/Gyeongbokgung.html">경복궁 문화유산 탐방</a></h2>
+      <p class="desc">궁궐 소개, 영상, 테마 음악, 사진 갤러리로 경복궁을 둘러보는 모바일 앱입니다.</p>
+      <ul class="tags"><li>jQuery Mobile</li><li>영상 · 음악</li><li>갤러리</li></ul>
+      <p class="note">이미지·영상·음악 파일(imges 폴더)과 style.css가 경복궁앱 폴더 안에 있어야 모두 표시됩니다.</p>
+      <p class="missing" data-check="./경복궁앱/Gyeongbokgung.html" hidden>파일을 찾을 수 없습니다. 폴더·파일 이름과 대소문자를 확인하세요.</p>
+      <div class="actions">
+        <span class="open">열기 →</span>
+        <a class="newtab" href="./경복궁앱/Gyeongbokgung.html" target="_blank" rel="noopener">새 탭</a>
+      </div>
+    </article>
+
+  </main>
+
+  <footer>index.html은 경복궁앱 · weather_step06 · Seoul_GoogleMaps_GPS_Navigation.html 폴더와 같은 위치(전체앱 폴더)에 두고 GitHub Pages로 게시하세요.</footer>
+</div>
+
+<script>
+  // 웹 서버(GitHub Pages 포함)에서 열었을 때만, 연결된 파일이 실제로 있는지 확인해 없으면 경고를 보여 줌
+  // (파일을 더블클릭해 file:// 로 열면 브라우저가 요청을 막으므로 검사하지 않음)
+  if (location.protocol === 'http:' || location.protocol === 'https:') {
+    document.querySelectorAll('[data-check]').forEach(async (warn) => {
+      try {
+        const res = await fetch(warn.dataset.check, { method: 'HEAD', cache: 'no-store' });
+        if (!res.ok) throw new Error('missing');
+      } catch (e) {
+        warn.hidden = false;
+      }
+    });
+  }
+</script>
+</body>
+</html>

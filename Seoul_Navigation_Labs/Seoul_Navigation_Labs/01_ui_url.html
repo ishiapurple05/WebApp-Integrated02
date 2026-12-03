@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 01 · 화면 구성 및 Google 지도 URL</title><style>*{box-sizing:border-box}body{margin:0;font-family:Arial,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#20252b;background:#fff}header{height:54px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #ddd;padding:0 20px}header b{color:#0876df}header span{font-size:13px;color:#65717b}main{display:grid;grid-template-columns:350px minmax(0,1fr);height:calc(100dvh - 54px);min-height:480px}aside{padding:22px;border-right:1px solid #ddd;overflow:auto}h1{font-size:23px;margin:0 0 14px}p,li{line-height:1.6;font-size:14px}label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}input,select,button{font:inherit;border:1px solid #cbd2db;border-radius:4px;padding:10px;background:#fff;color:#232b34}input,select{width:100%}button{cursor:pointer;font-size:13px}button:hover{background:#edf5ff}button:disabled{opacity:.5;cursor:wait}.primary{background:#0876df;border-color:#0876df;color:white;font-weight:bold}.primary:hover{background:#0564bc}.actions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.status{font-size:13px;background:#f4f7fa;border:1px solid #dde3ea;padding:12px;margin:12px 0;white-space:pre-line;overflow-wrap:anywhere}#map{height:100%;min-height:320px;background:#edf1f4;display:grid;place-items:center;color:#687480}.empty{padding:25px;text-align:center;max-width:420px}#results button{display:block;width:100%;text-align:left;margin:7px 0;line-height:1.6}small{color:#6a7580;line-height:1.65}a{color:#0876df}#results{overflow-wrap:anywhere}@media(max-width:720px){header{height:auto;min-height:54px;flex-wrap:wrap;padding:12px}main{height:auto;display:flex;flex-direction:column}aside{border:0;padding:16px}#map{height:54vh;min-height:320px}}</style></head><body><header><b>서울 길찾기</b><span>LAB 01 / 화면 구성 및 Google 지도 URL</span></header><main><aside><h1>화면 구성 및 Google 지도 URL</h1><label for="origin">출발지</label><input id="origin" value="경희대학교 서울캠퍼스"><label for="destination">도착지</label><input id="destination" value="회기역"><label for="mode">이동 수단</label><select id="mode"><option value="TRANSIT">대중교통</option><option value="DRIVING">자동차</option><option value="WALKING">도보</option><option value="BICYCLING">자전거</option></select><div class="actions"><button id="swap">출발·도착 변경</button><button id="external">Google 지도 열기</button></div><div id="status" class="status" role="status">입력한 장소를 Google 지도에서 길찾기 합니다.</div><div id="results"></div><small>실습용 · 실제 API 결과만 사용합니다. GPS는 위치 권한이 필요하며 국내 일부 이동수단 경로는 제공되지 않습니다.</small></aside><div id="map"><div class="empty">이 단계는 API 키 없이 Google 지도 웹사이트를 엽니다.</div></div></main><script>
+// 01. 입력 및 Google Maps URL (키 없이 외부 지도 열기)
+const $ = id => document.getElementById(id);
+const status = text => $('status').textContent = text;
+const modeNames = {TRANSIT:'transit', DRIVING:'driving', WALKING:'walking', BICYCLING:'bicycling'};
+function qualified(text) {
+    if (/^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/.test(text)) return text;
+    return /서울|seoul|대한민국|korea/i.test(text) ? text : text + ', 서울, 대한민국';
+}
+function openGoogle() {
+    const origin = $('origin').value.trim();
+    const destination = $('destination').value.trim();
+    if (!origin || !destination) return status('출발지와 도착지를 입력하세요.');
+    const url = new URL('https://www.google.com/maps/dir/');
+    url.search = new URLSearchParams({api:'1', origin:qualified(origin), destination:qualified(destination), travelmode:modeNames[$('mode').value]});
+    window.open(url.href, '_blank', 'noopener,noreferrer');
+}
+$('external').onclick = openGoogle;
+$('swap').onclick = () => {
+    [$('origin').value, $('destination').value] = [$('destination').value, $('origin').value];
+    $('origin').dispatchEvent(new Event('input'));
+    $('destination').dispatchEvent(new Event('input'));
+};
+
+</script></body></html>

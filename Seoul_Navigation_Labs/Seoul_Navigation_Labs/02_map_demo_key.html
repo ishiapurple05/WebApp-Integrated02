@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실습 02 · Demo Key로 지도 연결</title><style>*{box-sizing:border-box}body{margin:0;font-family:Arial,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#20252b;background:#fff}header{height:54px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #ddd;padding:0 20px}header b{color:#0876df}header span{font-size:13px;color:#65717b}main{display:grid;grid-template-columns:350px minmax(0,1fr);height:calc(100dvh - 54px);min-height:480px}aside{padding:22px;border-right:1px solid #ddd;overflow:auto}h1{font-size:23px;margin:0 0 14px}p,li{line-height:1.6;font-size:14px}label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}input,select,button{font:inherit;border:1px solid #cbd2db;border-radius:4px;padding:10px;background:#fff;color:#232b34}input,select{width:100%}button{cursor:pointer;font-size:13px}button:hover{background:#edf5ff}button:disabled{opacity:.5;cursor:wait}.primary{background:#0876df;border-color:#0876df;color:white;font-weight:bold}.primary:hover{background:#0564bc}.actions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.status{font-size:13px;background:#f4f7fa;border:1px solid #dde3ea;padding:12px;margin:12px 0;white-space:pre-line;overflow-wrap:anywhere}#map{height:100%;min-height:320px;background:#edf1f4;display:grid;place-items:center;color:#687480}.empty{padding:25px;text-align:center;max-width:420px}#results button{display:block;width:100%;text-align:left;margin:7px 0;line-height:1.6}small{color:#6a7580;line-height:1.65}a{color:#0876df}#results{overflow-wrap:anywhere}@media(max-width:720px){header{height:auto;min-height:54px;flex-wrap:wrap;padding:12px}main{height:auto;display:flex;flex-direction:column}aside{border:0;padding:16px}#map{height:54vh;min-height:320px}}</style></head><body><header><b>서울 길찾기</b><span>LAB 02 / Demo Key로 지도 연결</span></header><main><aside><h1>Demo Key로 지도 연결</h1><label for="key">Google Maps Demo Key</label><input id="key" type="password" autocomplete="off" placeholder="발급받은 키를 입력"><div class="actions"><button class="primary" id="loadMap">지도 연결</button><a href="https://developers.google.com/maps/demo-key?hl=ko" target="_blank" rel="noopener">데모 키 발급</a></div><label for="origin">출발지</label><input id="origin" value="경희대학교 서울캠퍼스"><label for="destination">도착지</label><input id="destination" value="회기역"><label for="mode">이동 수단</label><select id="mode"><option value="TRANSIT">대중교통</option><option value="DRIVING">자동차</option><option value="WALKING">도보</option><option value="BICYCLING">자전거</option></select><div class="actions"><button id="swap">출발·도착 변경</button><button id="external">Google 지도 열기</button></div><div id="status" class="status" role="status">Demo Key를 입력하고 지도 연결을 누르세요.</div><div id="results"></div><small>실습용 · 실제 API 결과만 사용합니다. GPS는 위치 권한이 필요하며 국내 일부 이동수단 경로는 제공되지 않습니다.</small></aside><div id="map"><div class="empty">Demo Key 연결 후 실제 Google 지도가 표시됩니다.</div></div></main><script>
+// 01. 입력 및 Google Maps URL (키 없이 외부 지도 열기)
+const $ = id => document.getElementById(id);
+const status = text => $('status').textContent = text;
+const modeNames = {TRANSIT:'transit', DRIVING:'driving', WALKING:'walking', BICYCLING:'bicycling'};
+function qualified(text) {
+    if (/^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/.test(text)) return text;
+    return /서울|seoul|대한민국|korea/i.test(text) ? text : text + ', 서울, 대한민국';
+}
+function openGoogle() {
+    const origin = $('origin').value.trim();
+    const destination = $('destination').value.trim();
+    if (!origin || !destination) return status('출발지와 도착지를 입력하세요.');
+    const url = new URL('https://www.google.com/maps/dir/');
+    url.search = new URLSearchParams({api:'1', origin:qualified(origin), destination:qualified(destination), travelmode:modeNames[$('mode').value]});
+    window.open(url.href, '_blank', 'noopener,noreferrer');
+}
+$('external').onclick = openGoogle;
+$('swap').onclick = () => {
+    [$('origin').value, $('destination').value] = [$('destination').value, $('origin').value];
+    $('origin').dispatchEvent(new Event('input'));
+    $('destination').dispatchEvent(new Event('input'));
+};
+
+// 02. Demo Key를 입력받아 Google Maps JavaScript API 동적 로드
+let map, Marker, started = false, failed = false;
+const SEOUL = {lat:37.5665, lng:126.9780};
+$('loadMap').onclick = () => {
+    const key = $('key').value.trim();
+    if (!key) return status('발급받은 Demo Key를 입력하세요.');
+    if (started) return status('키 변경 또는 재시도는 페이지를 새로 고친 후 실행하세요.');
+    started = true;
+    $('loadMap').disabled = true;
+    status('Google 지도 연결 중…');
+    const timer = setTimeout(() => {
+        failed = true;
+        status('응답 시간 초과: 네트워크 또는 키를 확인하고 새로 고침하세요.');
+    }, 25000);
+    // API 인증 실패 콜백은 스크립트 로드 전에 등록한다.
+    window.gm_authFailure = () => {
+        failed = true; map = null; clearTimeout(timer);
+        status('Google 인증 실패: 키, 일일 한도, 계정 자격을 확인하세요.');
+    };
+    window.initMap = async () => {
+        try {
+            const [{Map}, {AdvancedMarkerElement}] = await Promise.all([
+                google.maps.importLibrary('maps'), google.maps.importLibrary('marker')
+            ]);
+            if (failed) return;
+            Marker = AdvancedMarkerElement;
+            $('map').replaceChildren();
+            map = new Map($('map'), {center:SEOUL, zoom:12, mapId:'DEMO_MAP_ID'});
+            status('지도 연결 완료: 서울 중심 지도');
+        } catch (e) { status('지도 오류: ' + e.message); }
+        finally { clearTimeout(timer); }
+    };
+    const script = document.createElement('script');
+    const url = new URL('https://maps.googleapis.com/maps/api/js');
+    url.search = new URLSearchParams({key, v:'weekly', loading:'async', callback:'initMap', language:'ko', region:'KR'});
+    script.src = url.href;
+    script.async = true;
+    script.onerror = () => {failed = true; clearTimeout(timer); status('지도 로드 실패: 인터넷 연결을 확인하세요.');};
+    document.head.append(script);
+};
+function requireMap() {
+    if (map) return true;
+    status('먼저 Demo Key로 지도를 연결하세요.');
+    return false;
+}
+
+</script></body></html>
